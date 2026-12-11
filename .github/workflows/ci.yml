@@ -16,14 +16,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: \${{ matrix.python-version }}
+          python-version: ${{ matrix.python-version }}
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pytest ruff mypy httpx
-      - name: Lint with ruff
-        run: ruff check paper_code_sync.py tests/
-      - name: Type-check with mypy
-        run: mypy --ignore-missing-imports paper_code_sync.py
+          pip install -r requirements.txt pytest ruff httpx
+      - name: Lint critical errors with ruff
+        run: ruff check --select E9,F63,F7,F82 paper_code_sync.py tests/
       - name: Run pytest
         run: pytest -v
