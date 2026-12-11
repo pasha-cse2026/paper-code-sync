@@ -833,6 +833,19 @@ class AppState:
 
 
 STATE = AppState()
+
+def _resolve_under_root(raw_path: str, allowed_root: str | None) -> str:
+    resolved_target = os.path.realpath(os.path.expanduser(raw_path))
+    if allowed_root:
+        resolved_root = os.path.realpath(os.path.expanduser(allowed_root))
+        try:
+            common = os.path.commonpath([resolved_root, resolved_target])
+        except ValueError as exc:
+            raise HTTPException(status_code=403, detail=f"Path outside allowed root: {raw_path}") from exc
+        if common != resolved_root:
+            raise HTTPException(status_code=403, detail=f"Path outside allowed root: {raw_path}")
+    return resolved_target
+
 app = FastAPI(title="Paper-Code Sync Viewer")
 
 
@@ -944,11 +957,11 @@ def handle_pdf_click(req: ClickRequest) -> JSONResponse:
 @app.post("/api/load_local")
 def load_local(req: LoadLocalRequest) -> JSONResponse:
     if req.pdf_path:
-        STATE.pdf.load_pdf(req.pdf_path)
+        STATE.pdf.load_pdf(_resolve_under_root(req.pdf_path, getattr(STATE, 'allowed_root', None)))
     if req.code_paths:
-        STATE.code.load_paths(req.code_paths)
+        STATE.code.load_paths([_resolve_under_root(p, getattr(STATE, 'allowed_root', None)) for p in req.code_paths])
     if req.map_path:
-        STATE.linker.load_map_file(req.map_path)
+        STATE.linker.load_map_file(_resolve_under_root(req.map_path, getattr(STATE, 'allowed_root', None)))
     STATE.refresh_links()
     return get_state()
 
@@ -1478,9 +1491,11 @@ def main() -> None:
     parser.add_argument("--pdf", help="Path to research paper PDF")
     parser.add_argument("--code", nargs="+", help="Path(s) to .py / .ipynb files or source directory")
     parser.add_argument("--map", help="Optional path to artifacts_map.json")
+    parser.add_argument("--root", type=str, default=None, help="Restrict /api/load_local to paths inside this directory")
     parser.add_argument("--port", type=int, default=8765, help="Server port (default: 8765)")
     parser.add_argument("--no-browser", action="store_true", help="Do not auto-open browser")
     args = parser.parse_args()
+    STATE.allowed_root = os.path.realpath(os.path.expanduser(args.root)) if args.root else None
 
     if args.pdf and args.code:
         pdf_path = args.pdf

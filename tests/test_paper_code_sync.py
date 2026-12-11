@@ -36,3 +36,18 @@ def test_fastapi_endpoints():
     res = client.get("/api/state")
     assert res.status_code == 200
     assert res.json()["num_pages"] >= 1
+
+
+def test_root_restriction_blocks_traversal(tmp_path):
+    allowed = tmp_path / "safe_workspace"
+    allowed.mkdir()
+    outside = tmp_path / "secret.pdf"
+    outside.write_bytes(b"%PDF-1.4")
+
+    pcs.STATE.allowed_root = str(allowed)
+    try:
+        client = TestClient(pcs.app)
+        res = client.post("/api/load_local", json={"pdf_path": str(outside)})
+        assert res.status_code == 403
+    finally:
+        pcs.STATE.allowed_root = None
