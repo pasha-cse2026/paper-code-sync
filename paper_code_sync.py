@@ -18,19 +18,16 @@ from __future__ import annotations
 import argparse
 import ast
 import base64
-import html
 import io
 import json
 import os
 import re
-import sys
 import tempfile
 import threading
-import time
 import webbrowser
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import pdfplumber
 import pypdfium2 as pdfium
@@ -40,8 +37,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel
 from pygments import highlight
 from pygments.formatters import HtmlFormatter
-from pygments.lexers import PythonLexer, TextLexer
-
+from pygments.lexers import PythonLexer
 
 # ---------------------------------------------------------------------------
 # Data Models
@@ -56,9 +52,9 @@ class CodeBlock:
     start_line: int
     end_line: int
     source_snippet: str
-    tags: List[str] = field(default_factory=list)
-    keywords: List[str] = field(default_factory=list)
-    numbers: List[str] = field(default_factory=list)
+    tags: list[str] = field(default_factory=list)
+    keywords: list[str] = field(default_factory=list)
+    numbers: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -67,13 +63,13 @@ class PdfArtifact:
     kind: str  # figure | table | formula | reference | numeric
     label: str
     page: int  # 0-indexed
-    bbox: List[float]  # normalized [x0, y0, x1, y1] in 0..1
+    bbox: list[float]  # normalized [x0, y0, x1, y1] in 0..1
     text: str
-    linked_file: Optional[str] = None
-    linked_start_line: Optional[int] = None
-    linked_end_line: Optional[int] = None
-    linked_symbol: Optional[str] = None
-    match_reason: Optional[str] = None
+    linked_file: str | None = None
+    linked_start_line: int | None = None
+    linked_end_line: int | None = None
+    linked_symbol: str | None = None
+    match_reason: str | None = None
     confidence: float = 0.0
 
 
@@ -96,17 +92,17 @@ class CodeIndexer:
     """Indexes Python (.py) and Jupyter Notebook (.ipynb) files into searchable CodeBlocks."""
 
     def __init__(self) -> None:
-        self.files: Dict[str, List[str]] = {}  # abs_path -> list of lines
-        self.blocks: List[CodeBlock] = []
+        self.files: dict[str, list[str]] = {}  # abs_path -> list of lines
+        self.blocks: list[CodeBlock] = []
         self.formatter = HtmlFormatter(nowrap=True, noclasses=False)
 
     def clear(self) -> None:
         self.files.clear()
         self.blocks.clear()
 
-    def load_paths(self, paths: List[str]) -> None:
+    def load_paths(self, paths: list[str]) -> None:
         self.clear()
-        discovered: List[Path] = []
+        discovered: list[Path] = []
         for raw in paths:
             p = Path(raw).expanduser().resolve()
             if p.is_dir():
@@ -195,8 +191,8 @@ class CodeIndexer:
         except json.JSONDecodeError:
             return
 
-        virtual_lines: List[str] = []
-        cell_ranges: List[Tuple[str, int, int]] = []
+        virtual_lines: list[str] = []
+        cell_ranges: list[tuple[str, int, int]] = []
         for idx, cell in enumerate(nb.get("cells", []), start=1):
             ctype = cell.get("cell_type", "code")
             src = "".join(cell.get("source", []))
@@ -236,10 +232,10 @@ class CodeIndexer:
         kind: str,
         start_line: int,
         end_line: int,
-        block_lines: List[str],
+        block_lines: list[str],
     ) -> CodeBlock:
         snippet = "\n".join(block_lines)
-        tags: List[str] = []
+        tags: list[str] = []
         for ln in block_lines:
             m = TAG_PATTERN.search(ln)
             if m:
@@ -263,10 +259,10 @@ class CodeIndexer:
             numbers=numbers[:60],
         )
 
-    def render_highlighted_lines(self, file_path: str) -> List[Dict[str, Any]]:
+    def render_highlighted_lines(self, file_path: str) -> list[dict[str, Any]]:
         lines = self.files.get(file_path, [])
         lexer = PythonLexer()
-        rendered: List[Dict[str, Any]] = []
+        rendered: list[dict[str, Any]] = []
         for idx, line in enumerate(lines, start=1):
             if line.strip():
                 hl = highlight(line, lexer, self.formatter).rstrip("\n")
@@ -293,11 +289,11 @@ class PDFAnalyzer:
     """Renders PDF pages via pypdfium2 and extracts clickable artifacts via pdfplumber."""
 
     def __init__(self) -> None:
-        self.pdf_path: Optional[str] = None
+        self.pdf_path: str | None = None
         self.num_pages: int = 0
-        self.page_images: Dict[int, bytes] = {}
-        self.page_words: Dict[int, List[Dict[str, Any]]] = {}
-        self.artifacts: List[PdfArtifact] = []
+        self.page_images: dict[int, bytes] = {}
+        self.page_words: dict[int, list[dict[str, Any]]] = {}
+        self.artifacts: list[PdfArtifact] = []
 
     def load_pdf(self, pdf_path: str) -> None:
         path = Path(pdf_path).expanduser().resolve()
@@ -468,12 +464,12 @@ class PDFAnalyzer:
                         )
 
     @staticmethod
-    def _group_words_into_lines(words: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    def _group_words_into_lines(words: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if not words:
             return []
         sorted_w = sorted(words, key=lambda w: (round(w["y0"], 3), w["x0"]))
-        lines: List[List[Dict[str, Any]]] = []
-        current: List[Dict[str, Any]] = [sorted_w[0]]
+        lines: list[list[dict[str, Any]]] = []
+        current: list[dict[str, Any]] = [sorted_w[0]]
         for w in sorted_w[1:]:
             if abs(w["y0"] - current[-1]["y0"]) <= 0.012:
                 current.append(w)
@@ -498,7 +494,7 @@ class PDFAnalyzer:
             )
         return result
 
-    def find_word_at(self, page: int, x: float, y: float) -> Optional[str]:
+    def find_word_at(self, page: int, x: float, y: float) -> str | None:
         for w in self.page_words.get(page, []):
             if w["x0"] - 0.01 <= x <= w["x1"] + 0.01 and w["y0"] - 0.01 <= y <= w["y1"] + 0.01:
                 return w["text"]
@@ -513,8 +509,8 @@ class ArtifactLinker:
     """Links PDF artifacts to CodeBlocks using explicit maps, @tags, and heuristics."""
 
     def __init__(self) -> None:
-        self.explicit_map: Dict[str, Dict[str, Any]] = {}
-        self.map_file_path: Optional[str] = None
+        self.explicit_map: dict[str, dict[str, Any]] = {}
+        self.map_file_path: str | None = None
 
     def load_map_file(self, path: str) -> None:
         p = Path(path).expanduser().resolve()
@@ -541,11 +537,11 @@ class ArtifactLinker:
                 json.dumps(self.explicit_map, indent=2), encoding="utf-8"
             )
 
-    def link_all(self, artifacts: List[PdfArtifact], blocks: List[CodeBlock]) -> None:
+    def link_all(self, artifacts: list[PdfArtifact], blocks: list[CodeBlock]) -> None:
         for art in artifacts:
             self.link_one(art, blocks)
 
-    def link_one(self, art: PdfArtifact, blocks: List[CodeBlock]) -> None:
+    def link_one(self, art: PdfArtifact, blocks: list[CodeBlock]) -> None:
         if not blocks:
             return
 
@@ -562,7 +558,7 @@ class ArtifactLinker:
             return
 
         # 2. Score all CodeBlocks
-        best_block: Optional[CodeBlock] = None
+        best_block: CodeBlock | None = None
         best_score = 0.0
         best_reason = ""
 
@@ -586,7 +582,7 @@ class ArtifactLinker:
 
         for blk in blocks:
             score = 0.0
-            reasons: List[str] = []
+            reasons: list[str] = []
 
             # Exact tag match (e.g. # @artifact: Fig. 1)
             for tag in blk.tags:
@@ -614,9 +610,7 @@ class ArtifactLinker:
             # Kind-specific boosts
             if art.kind == "figure" and any(
                 k in blk.source_snippet.lower() for k in ("plt.", "savefig", "plot", "imshow")
-            ):
-                score += 1.5
-            elif art.kind == "table" and any(
+            ) or art.kind == "table" and any(
                 k in blk.source_snippet.lower() for k in ("dataframe", "to_latex", "tabulate", "print(")
             ):
                 score += 1.5
@@ -647,7 +641,7 @@ class ArtifactLinker:
 # Built-in Demo Generator (runs if --pdf / --code are omitted)
 # ---------------------------------------------------------------------------
 
-def create_demo_workspace() -> Tuple[str, str, str]:
+def create_demo_workspace() -> tuple[str, str, str]:
     """Creates a self-contained demo research paper PDF + experiment Python script."""
     import matplotlib
     matplotlib.use("Agg")
@@ -655,7 +649,14 @@ def create_demo_workspace() -> Tuple[str, str, str]:
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import letter
     from reportlab.lib.styles import getSampleStyleSheet
-    from reportlab.platypus import Image as RLImage, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    from reportlab.platypus import Image as RLImage
+    from reportlab.platypus import (
+        Paragraph,
+        SimpleDocTemplate,
+        Spacer,
+        Table,
+        TableStyle,
+    )
 
     demo_dir = Path(tempfile.gettempdir()) / "paper_code_sync_demo"
     demo_dir.mkdir(parents=True, exist_ok=True)
@@ -856,9 +857,9 @@ class ClickRequest(BaseModel):
 
 
 class LoadLocalRequest(BaseModel):
-    pdf_path: Optional[str] = None
-    code_paths: Optional[List[str]] = None
-    map_path: Optional[str] = None
+    pdf_path: str | None = None
+    code_paths: list[str] | None = None
+    map_path: str | None = None
 
 
 class UploadFileRequest(BaseModel):
@@ -921,7 +922,7 @@ def get_code_file(path: str) -> JSONResponse:
 @app.post("/api/click")
 def handle_pdf_click(req: ClickRequest) -> JSONResponse:
     # 1. Check if click hits an existing artifact bounding box (pick smallest area match)
-    hits: List[Tuple[float, PdfArtifact]] = []
+    hits: list[tuple[float, PdfArtifact]] = []
     for art in STATE.pdf.artifacts:
         if art.page != req.page:
             continue
