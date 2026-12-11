@@ -1,0 +1,14 @@
+{
+  "fig. 1": {
+    "file_path": "demo_experiment.py",
+    "start_line": 25,
+    "end_line": 34,
+    "symbol": "plot_training_curve"
+  },
+  "table 1": {
+    "file_path": "demo_experiment.py",
+    "start_line": 37,
+    "end_line": 44,
+    "symbol": "evaluate_benchmarks"
+  }
+}
