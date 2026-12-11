@@ -1265,6 +1265,13 @@ FRONTEND_HTML = r"""<!DOCTYPE html>
       <div class="file-tabs" id="file-tabs"></div>
       <span id="code-status" style="color:var(--muted)">Click any PDF artifact</span>
     </div>
+        <div id="bind-bar" style="display:none; padding:8px 12px; background:#0f172a; color:#f8fafc; border-bottom:1px solid #334155; font-size:12px; align-items:center; gap:8px; flex-wrap:wrap;">
+      <span><strong>Bind:</strong> <code id="bind-label" style="color:#38bdf8;"></code></span>
+      <span id="bind-range" style="color:#cbd5e1;">Click start line in code pane</span>
+      <input id="bind-symbol" type="text" placeholder="Symbol (optional)" style="padding:3px 6px; border-radius:4px; border:1px solid #475569; background:#1e293b; color:#f8fafc; font-size:12px;" />
+      <button id="bind-save-btn" onclick="saveArtifactBinding()" disabled style="padding:4px 10px; border-radius:4px; border:none; background:#10b981; color:#fff; font-weight:600; cursor:pointer;">Save to artifacts_map.json</button>
+      <button onclick="closeBindBar()" style="padding:4px 8px; border-radius:4px; border:1px solid #475569; background:transparent; color:#cbd5e1; cursor:pointer;">Cancel</button>
+    </div>
     <div class="provenance-banner" id="provenance-banner" style="display:none;">
       <span id="provenance-text"></span>
       <span id="provenance-conf" class="badge"></span>
@@ -1397,9 +1404,89 @@ async function loadCodeFile(path) {
   const scroll = document.getElementById("code-scroll");
   scroll.innerHTML = currentLines
     .map(
-      l => `<div class="code-row" id="code-line-${l.line}"><span class="ln">${l.line}</span><span class="code-text">${l.html}</span></div>`
+      l => `<div class="code-row" id="code-line-${l.line}" onclick="handleCodeLineClick(${l.line}, event)" style="cursor:pointer;"><span class="ln">${l.line}</span><span class="code-text">${l.html}</span></div>`
     )
     .join("");
+}
+
+let bindState = { active: false, label: "", filePath: "", startLine: null, endLine: null };
+
+function openBindBar(art) {
+  const activeTab = document.querySelector(".file-tab.active");
+  const currentFile = activeTab ? (activeTab.dataset.path || activeTab.textContent.trim()) : "";
+  bindState = {
+    active: true,
+    label: art.label || art.text || art.id || "",
+    filePath: art.linked_file || currentFile,
+    startLine: art.linked_start_line || null,
+    endLine: art.linked_end_line || null,
+  };
+  document.getElementById("bind-label").textContent = bindState.label;
+  document.getElementById("bind-symbol").value = art.linked_symbol || "";
+  document.getElementById("bind-bar").style.display = "flex";
+  updateBindRangeUI();
+}
+
+function closeBindBar() {
+  bindState.active = false;
+  document.getElementById("bind-bar").style.display = "none";
+  document.querySelectorAll(".code-row").forEach(el => { el.style.outline = ""; });
+}
+
+function handleCodeLineClick(lineNum, event) {
+  if (!bindState.active) return;
+  const activeTab = document.querySelector(".file-tab.active");
+  if (activeTab) bindState.filePath = activeTab.dataset.path || activeTab.textContent.trim();
+  if (event && event.shiftKey && bindState.startLine !== null) {
+    bindState.endLine = Math.max(bindState.startLine, lineNum);
+    bindState.startLine = Math.min(bindState.startLine, lineNum);
+  } else if (bindState.startLine === null || bindState.endLine !== null) {
+    bindState.startLine = lineNum;
+    bindState.endLine = null;
+  } else {
+    bindState.endLine = Math.max(bindState.startLine, lineNum);
+    bindState.startLine = Math.min(bindState.startLine, lineNum);
+  }
+  updateBindRangeUI();
+}
+
+function updateBindRangeUI() {
+  const rangeEl = document.getElementById("bind-range");
+  const saveBtn = document.getElementById("bind-save-btn");
+  document.querySelectorAll(".code-row").forEach(el => { el.style.outline = ""; });
+  if (bindState.startLine === null) {
+    rangeEl.textContent = "Click start line in code pane (Shift+click for end line)";
+    saveBtn.disabled = true;
+    return;
+  }
+  const end = bindState.endLine ?? bindState.startLine;
+  rangeEl.textContent = `${bindState.filePath} : lines ${bindState.startLine}-${end}`;
+  saveBtn.disabled = false;
+  for (let ln = bindState.startLine; ln <= end; ln++) {
+    const row = document.getElementById(`code-line-${ln}`);
+    if (row) row.style.outline = "1px solid #38bdf8";
+  }
+}
+
+async function saveArtifactBinding() {
+  if (!bindState.label || !bindState.filePath || bindState.startLine === null) return;
+  const end = bindState.endLine ?? bindState.startLine;
+  const symbol = document.getElementById("bind-symbol").value.trim();
+  const res = await fetch("/api/bind_artifact", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      label: bindState.label,
+      file_path: bindState.filePath,
+      start_line: bindState.startLine,
+      end_line: end,
+      symbol: symbol,
+    }),
+  });
+  if (!res.ok) { alert("Save failed: " + (await res.text())); return; }
+  closeBindBar();
+  if (typeof fetchState === "function") await fetchState();
+  else if (typeof loadState === "function") await loadState();
 }
 
 function highlightCodeRange(startLine, endLine) {
