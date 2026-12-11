@@ -1,6 +1,6 @@
 # Paper-Code Sync
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)]([https://colab.research.google.com/github/pasha-cse2026/paper-code-sync/blob/v0.1.0/examples/colab_demo.ipynb](https://colab.research.google.com/github/pasha-cse2026/paper-code-sync/blob/v0.1.0/examples/colab_demo.ipynb))
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/pasha-cse2026/paper-code-sync/blob/v0.1.0/examples/colab_demo.ipynb)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/)
 
@@ -22,21 +22,24 @@ Most reproducibility tools require authoring your paper and code together from s
 ## Quickstart
 
 ```bash
-git clone [https://github.com/pasha-cse2026/paper-code-sync.git](https://github.com/pasha-cse2026/paper-code-sync.git)
+git clone https://github.com/pasha-cse2026/paper-code-sync.git
 cd paper-code-sync
 pip install -r requirements.txt
 python paper_code_sync.py
 ```
 
-Audit your own paper and codebase:
+Audit your own paper and codebase (optionally locking local file access with `--root`):
 ```bash
-python paper_code_sync.py --pdf path/to/paper.pdf --code src/ experiments/analysis.ipynb --map examples/artifacts_map.json
+python paper_code_sync.py --pdf path/to/paper.pdf --code src/ experiments/analysis.ipynb --map examples/artifacts_map.json --root .
 ```
 
 ## Security & Local-Only Notice
 
 > **WARNING — Local-Only Tool:**
-> `paper_code_sync.py` has **no authentication** and exposes `/api/load_local` and `/api/upload`, which read and write files on the host filesystem by design. Keep the default `--host 127.0.0.1` binding (or Colab's authenticated kernel port proxy) and do not expose this server to the public internet without an authenticated reverse proxy.
+> `paper_code_sync.py` has **no authentication** and exposes `/api/load_local` and `/api/upload`, which read and write files on the host filesystem by design.
+> - Keep the default `--host 127.0.0.1` binding (or Colab's authenticated kernel port proxy).
+> - Pass `--root /path/to/workspace` to restrict `/api/load_local` to files inside that directory.
+> - Do not expose this server to the public internet without an authenticated reverse proxy.
 
 ## License
 
