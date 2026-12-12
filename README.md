@@ -8,6 +8,9 @@
 
 ## Why Paper-Code Sync?
 
+![Paper-Code Sync Demo](recording_demo.gif)
+
+
 Most reproducibility tools require authoring your paper and code together from scratch. **Paper-Code Sync** is built for **post-hoc provenance auditing**: take an already-compiled LaTeX/camera-ready PDF alongside an existing multi-file Python/Jupyter codebase and inspect which function, class, or notebook cell produced every claim, table, or plot.
 
 | Tool | Workflow | Input Format | Target Navigation |
