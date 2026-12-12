@@ -1639,6 +1639,19 @@ function copyJsonDrawer() {
   if (navigator.clipboard) navigator.clipboard.writeText(txt);
 }
 
+function downloadJsonDrawer() {
+  const txt = document.getElementById("json-drawer-content")?.textContent || "{}";
+  const blob = new Blob([txt + "\n"], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "artifacts_map.json";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 async function saveManualBinding() {
   const label = document.getElementById("bind-label").value.trim();
   const symbol = document.getElementById("bind-symbol").value.trim() || "manual_link";
@@ -1687,6 +1700,7 @@ fetchState();
     <span style="color:#10b981; font-weight:700;">Updated artifacts_map.json</span>
     <div style="display:flex; gap:8px;">
       <button onclick="copyJsonDrawer()" style="padding:3px 9px; border-radius:4px; border:1px solid #475569; background:#1e293b; color:#f8fafc; cursor:pointer; font-size:11px;">Copy JSON</button>
+      <button onclick="downloadJsonDrawer()" style="padding:3px 9px; border-radius:4px; border:1px solid #10b981; background:#064e3b; color:#ecfdf5; cursor:pointer; font-size:11px; font-weight:600;">Download JSON</button>
       <button onclick="document.getElementById('json-drawer').style.display='none'" style="padding:3px 9px; border-radius:4px; border:1px solid #475569; background:transparent; color:#94a3b8; cursor:pointer; font-size:11px;">Close</button>
     </div>
   </div>
@@ -1789,6 +1803,7 @@ def _persist_manual_binding(req: ManualBindPayload) -> dict[str, Any]:
         "symbol": sym,
     }
     Path(map_file).write_text(json.dumps(existing, indent=2), encoding="utf-8")
+    Path("artifacts_map.json").write_text(json.dumps(existing, indent=2), encoding="utf-8")
     if hasattr(STATE.linker, "manual_map"):
         STATE.linker.manual_map[req.label.strip().lower()] = existing["artifacts"][req.label.strip()]
     return existing
