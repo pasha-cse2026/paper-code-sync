@@ -1,6 +1,6 @@
 # Paper-Code Sync
 
-[![CI](https://github.com/pasha-cse2026/paper-code-sync/actions/workflows/ci.yml/badge.svg)](https://github.com/pasha-cse2026/paper-code-sync/actions/workflows/ci.yml)
+[![CI](https://github.com/pasha-cse2026/paper-code-sync/actions/workflows/ci.yml/badge.svg?branch=main&v=2)](https://github.com/pasha-cse2026/paper-code-sync/actions/workflows/ci.yml)
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/pasha-cse2026/paper-code-sync/blob/main/examples/colab_demo.ipynb)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
