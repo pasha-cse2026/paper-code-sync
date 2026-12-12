@@ -1271,13 +1271,13 @@ FRONTEND_HTML = r"""<!DOCTYPE html>
       <span id="bind-range" style="color:#94a3b8;">Click start &amp; end lines below</span>
       <input id="bind-symbol" type="text" placeholder="Symbol (optional)" style="padding:4px 8px; border-radius:4px; border:1px solid #475569; background:#1e293b; color:#f8fafc; font-size:12px; width:130px;" />
       <button id="bind-save-btn" onclick="saveManualBinding()" disabled style="padding:4px 10px; border-radius:4px; border:none; background:#10b981; color:#fff; font-weight:600; cursor:pointer;">Bind &amp; Save</button>
-      <button onclick="clearBindSelection()" style="padding:4px 8px; border-radius:4px; border:1px solid #475569; background:transparent; color:#cbd5e1; cursor:pointer;">Clear</button>
+      <button onclick="clearBindSelection()" style="padding:4px 8px; border-radius:4px; border:1px solid #475569; background:transparent; color:#cbd5e1; cursor:pointer;">Clear</button><button id="edit-code-btn" onclick="toggleCodeEditor(true)" style="padding:4px 9px; border-radius:4px; border:1px solid #3b82f6; background:#1e3a8a; color:#dbeafe; cursor:pointer; font-weight:600;">Edit Code</button><button id="save-code-btn" onclick="saveEditedCode()" style="display:none; padding:4px 9px; border-radius:4px; border:none; background:#2563eb; color:#fff; cursor:pointer; font-weight:600;">Save &amp; Re-index</button><button id="cancel-code-btn" onclick="toggleCodeEditor(false)" style="display:none; padding:4px 8px; border-radius:4px; border:1px solid #475569; background:transparent; color:#cbd5e1; cursor:pointer;">Cancel</button>
     </div>
     <div class="provenance-banner" id="provenance-banner" style="display:none;">
       <span id="provenance-text"></span>
       <span id="provenance-conf" class="badge"></span>
     </div>
-    <div class="code-scroll" id="code-scroll"></div>
+    <div class="code-scroll" id="code-scroll"></div><textarea id="code-editor" spellcheck="false" style="display:none; flex:1; width:100%; border:none; overflow:auto; padding:12px 16px; background:#0b1120; color:#e8eef5; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:13px; line-height:1.55; resize:none; outline:none;"></textarea>
   </section>
 </div>
 
@@ -1418,6 +1418,7 @@ async function loadCodeFile(path) {
     .join("");
 }
 
+function toggleCodeEditor(on){const sc=document.getElementById("code-scroll"),ed=document.getElementById("code-editor"),eb=document.getElementById("edit-code-btn"),sb=document.getElementById("save-code-btn"),cb=document.getElementById("cancel-code-btn");if(on){if(!currentFile||currentFile.endsWith(".ipynb")){alert("Inline editing supports .py files.");return;}ed.value=(currentLines||[]).map(l=>l.text).join("\n");sc.style.display="none";ed.style.display="block";eb.style.display="none";sb.style.display="inline-block";cb.style.display="inline-block";ed.focus();}else{ed.style.display="none";sc.style.display="block";eb.style.display="inline-block";sb.style.display="none";cb.style.display="none";}}async function saveEditedCode(){const ed=document.getElementById("code-editor");const res=await fetch("/api/save_code",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({file_path:currentFile,content:ed.value})});const p=await res.json();if(!res.ok){alert(p.detail||"Save failed");return;}appState=p;renderPdfPages();const c=document.getElementById("artifact-count");if(c&&Array.isArray(p.artifacts))c.textContent=p.artifacts.length+" artifacts";toggleCodeEditor(false);await loadCodeFile(currentFile);}document.getElementById("code-editor")?.addEventListener("keydown",e=>{if(e.key==="Tab"){e.preventDefault();const el=e.target,st=el.selectionStart;el.value=el.value.substring(0,st)+"    "+el.value.substring(el.selectionEnd);el.selectionStart=el.selectionEnd=st+4;}});
 let bindState = { active: false, label: "", filePath: "", startLine: null, endLine: null };
 
 function openBindBar(art) {
@@ -1829,6 +1830,25 @@ def post_manual_bind(req: ManualBindPayload) -> JSONResponse:
         body = dict(state_payload)
     body["updated_map_json"] = updated_json
     return JSONResponse(body)
+
+
+class SaveCodePayload(BaseModel):
+    file_path: str
+    content: str
+
+
+@app.post("/api/save_code")
+def post_save_code(req: SaveCodePayload) -> JSONResponse:
+    resolved = _resolve_under_root(req.file_path, getattr(STATE, "allowed_root", None))
+    loaded = {os.path.realpath(p) for p in STATE.code.files.keys()}
+    if not getattr(STATE, "allowed_root", None) and os.path.realpath(resolved) not in loaded:
+        raise HTTPException(status_code=403, detail="Target file is not loaded in workspace")
+    if not resolved.endswith(".py"):
+        raise HTTPException(status_code=400, detail="Only .py files can be edited inline")
+    Path(resolved).write_text(req.content, encoding="utf-8")
+    STATE.code.load_paths(list(STATE.code.files.keys()) or [resolved])
+    STATE.refresh_links()
+    return get_state()
 
 
 def main() -> None:

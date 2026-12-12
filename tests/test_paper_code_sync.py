@@ -90,3 +90,15 @@ def test_manual_bind_and_map_json():
     assert map_res.status_code == 200
     map_payload = map_res.json()
     assert "Method" in map_payload["content"]["artifacts"] and len(map_payload["content"]["artifacts"]) >= 10
+
+
+def test_inline_code_edit_and_reindex():
+    pdf_path, code_path, map_path = pcs.create_demo_workspace()
+    pcs.STATE.pdf.load_pdf(pdf_path)
+    pcs.STATE.code.load_paths([code_path])
+    pcs.STATE.linker.load_map_file(map_path)
+    pcs.STATE.refresh_links()
+    client = TestClient(pcs.app)
+    orig = open(code_path, encoding="utf-8").read()
+    res = client.post("/api/save_code", json={"file_path": code_path, "content": orig.replace("def load_reference_config", "# @artifact: References\ndef load_reference_config")})
+    assert res.status_code == 200 and "# @artifact: References" in open(code_path, encoding="utf-8").read()
