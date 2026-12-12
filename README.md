@@ -11,6 +11,10 @@
 
 <a href="recording_demo.gif"><img src="recording_demo.gif" alt="Paper-Code Sync Demo" width="720"></a>
 
+### Inline `.py` / `.ipynb` Editing & Complete `artifacts_map.json` Export (`v0.2.1`)
+
+<a href="edit-vid.gif"><img src="edit-vid.gif" alt="Paper-Code Sync Inline Editing and Export Demo" width="720"></a>
+
 ---
 
 ## Why Paper-Code Sync?
