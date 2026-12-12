@@ -1,0 +1,11 @@
+LICENSE
+README.md
+paper_code_sync.py
+pyproject.toml
+paper_code_sync.egg-info/PKG-INFO
+paper_code_sync.egg-info/SOURCES.txt
+paper_code_sync.egg-info/dependency_links.txt
+paper_code_sync.egg-info/entry_points.txt
+paper_code_sync.egg-info/requires.txt
+paper_code_sync.egg-info/top_level.txt
+tests/test_paper_code_sync.py
