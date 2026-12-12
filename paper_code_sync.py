@@ -1663,6 +1663,10 @@ async function saveManualBinding() {
   const payload = await res.json();
   appState = payload;
   renderPdfPages();
+  const _cntEl = document.getElementById("artifact-count");
+  if (_cntEl && Array.isArray(payload.artifacts)) {
+    _cntEl.textContent = payload.artifacts.length + " artifacts";
+  }
   highlightCodeRange(bindStartLine, end);
   document.getElementById("code-status").textContent = 'Bound "' + label + '" -> L' + bindStartLine + "-L" + end;
   clearBindSelection();
