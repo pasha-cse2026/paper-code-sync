@@ -1128,7 +1128,7 @@ FRONTEND_HTML = r"""<!DOCTYPE html>
     display: block;
     width: 100%;
     height: auto;
-    cursor: crosshair;
+    cursor: default;
   }
   .overlay-box {
     position: absolute;
@@ -1265,12 +1265,13 @@ FRONTEND_HTML = r"""<!DOCTYPE html>
       <div class="file-tabs" id="file-tabs"></div>
       <span id="code-status" style="color:var(--muted)">Click any PDF artifact</span>
     </div>
-        <div id="bind-bar" style="display:none; padding:8px 12px; background:#0f172a; color:#f8fafc; border-bottom:1px solid #334155; font-size:12px; align-items:center; gap:8px; flex-wrap:wrap;">
-      <span><strong>Bind:</strong> <code id="bind-label" style="color:#38bdf8;"></code></span>
-      <span id="bind-range" style="color:#cbd5e1;">Click start line in code pane</span>
-      <input id="bind-symbol" type="text" placeholder="Symbol (optional)" style="padding:3px 6px; border-radius:4px; border:1px solid #475569; background:#1e293b; color:#f8fafc; font-size:12px;" />
-      <button id="bind-save-btn" onclick="saveArtifactBinding()" disabled style="padding:4px 10px; border-radius:4px; border:none; background:#10b981; color:#fff; font-weight:600; cursor:pointer;">Save to artifacts_map.json</button>
-      <button onclick="closeBindBar()" style="padding:4px 8px; border-radius:4px; border:1px solid #475569; background:transparent; color:#cbd5e1; cursor:pointer;">Cancel</button>
+        <div id="bind-bar" style="display:flex; padding:8px 14px; background:#0b1120; border-bottom:1px solid #334155; font-size:12px; align-items:center; gap:8px; flex-wrap:wrap;">
+      <span style="color:#38bdf8; font-weight:700;">Manual Bind:</span>
+      <input id="bind-label" type="text" placeholder="Click PDF item/word or type label" style="padding:4px 8px; border-radius:4px; border:1px solid #475569; background:#1e293b; color:#f8fafc; font-size:12px; width:195px;" />
+      <span id="bind-range" style="color:#94a3b8;">Click start &amp; end lines below</span>
+      <input id="bind-symbol" type="text" placeholder="Symbol (optional)" style="padding:4px 8px; border-radius:4px; border:1px solid #475569; background:#1e293b; color:#f8fafc; font-size:12px; width:130px;" />
+      <button id="bind-save-btn" onclick="saveManualBinding()" disabled style="padding:4px 10px; border-radius:4px; border:none; background:#10b981; color:#fff; font-weight:600; cursor:pointer;">Bind &amp; Save</button>
+      <button onclick="clearBindSelection()" style="padding:4px 8px; border-radius:4px; border:1px solid #475569; background:transparent; color:#cbd5e1; cursor:pointer;">Clear</button>
     </div>
     <div class="provenance-banner" id="provenance-banner" style="display:none;">
       <span id="provenance-text"></span>
@@ -1360,11 +1361,15 @@ async function onPdfClick(page, event, wrap) {
   if (data.matched && data.artifact) {
     jumpToArtifact(data.artifact);
   } else {
+    const _lbl = (data && (data.word || (data.artifact && data.artifact.label))) || `p${page + 1}_spot`;
+    const _aid = (data && data.artifact && data.artifact.artifact_id) || "";
+    if (typeof setBindTarget === "function") setBindTarget(_lbl, "", _aid);
     document.getElementById("code-status").textContent = "No linked code found for that spot";
   }
 }
 
 async function jumpToArtifact(art) {
+  if (typeof setBindTarget === "function") setBindTarget(art.label, art.linked_symbol || "", art.artifact_id || "");
   if (!art.linked_file) {
     document.getElementById("code-status").textContent = `Unlinked artifact: ${art.label}`;
     return;
@@ -1563,8 +1568,123 @@ window.addEventListener("mousemove", (e) => {
   leftPane.style.width = `${pct}%`;
 });
 
+let bindStartLine = null;
+let bindEndLine = null;
+let bindArtifactId = "";
+
+function setBindTarget(label, symbol, artifactId) {
+  const el = document.getElementById("bind-label");
+  const sym = document.getElementById("bind-symbol");
+  if (el) el.value = label || "";
+  if (sym) sym.value = symbol || "";
+  bindArtifactId = artifactId || "";
+  updateBindUI();
+}
+
+function clearBindSelection() {
+  bindStartLine = null;
+  bindEndLine = null;
+  document.querySelectorAll("[id^='code-line-']").forEach(function(r) { r.style.outline = ""; });
+  updateBindUI();
+}
+
+function selectBindLine(lineNum, event) {
+  if (event && event.shiftKey && bindStartLine !== null) {
+    bindEndLine = Math.max(bindStartLine, lineNum);
+    bindStartLine = Math.min(bindStartLine, lineNum);
+  } else if (bindStartLine === null || bindEndLine !== null) {
+    bindStartLine = lineNum;
+    bindEndLine = null;
+  } else {
+    bindEndLine = Math.max(bindStartLine, lineNum);
+    bindStartLine = Math.min(bindStartLine, lineNum);
+  }
+  updateBindUI();
+}
+
+document.addEventListener("click", function(e) {
+  const row = e.target.closest("[id^='code-line-']");
+  if (!row) return;
+  const lineNum = parseInt(row.id.replace("code-line-", ""), 10);
+  if (!isNaN(lineNum)) selectBindLine(lineNum, e);
+});
+
+function updateBindUI() {
+  const label = (document.getElementById("bind-label")?.value || "").trim();
+  const rangeEl = document.getElementById("bind-range");
+  const saveBtn = document.getElementById("bind-save-btn");
+  document.querySelectorAll("[id^='code-line-']").forEach(function(r) { r.style.outline = ""; });
+  if (bindStartLine === null) {
+    if (rangeEl) rangeEl.textContent = "Click start & end lines below";
+    if (saveBtn) saveBtn.disabled = true;
+    return;
+  }
+  const end = bindEndLine !== null ? bindEndLine : bindStartLine;
+  if (rangeEl) rangeEl.textContent = "Lines " + bindStartLine + "-" + end;
+  if (saveBtn) saveBtn.disabled = !label || !currentFile;
+  for (let ln = bindStartLine; ln <= end; ln++) {
+    const row = document.getElementById("code-line-" + ln);
+    if (row) row.style.outline = "1px solid #38bdf8";
+  }
+}
+
+document.getElementById("bind-label")?.addEventListener("input", updateBindUI);
+
+function copyJsonDrawer() {
+  const txt = document.getElementById("json-drawer-content")?.textContent || "";
+  if (navigator.clipboard) navigator.clipboard.writeText(txt);
+}
+
+async function saveManualBinding() {
+  const label = document.getElementById("bind-label").value.trim();
+  const symbol = document.getElementById("bind-symbol").value.trim() || "manual_link";
+  if (!label || !currentFile || bindStartLine === null) return;
+  const end = bindEndLine !== null ? bindEndLine : bindStartLine;
+  const res = await fetch("/api/manual_bind", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      artifact_id: bindArtifactId || null,
+      label: label,
+      file_path: currentFile,
+      start_line: bindStartLine,
+      end_line: end,
+      symbol: symbol
+    })
+  });
+  if (!res.ok) {
+    alert("Bind failed (" + res.status + "): " + await res.text());
+    return;
+  }
+  const payload = await res.json();
+  appState = payload;
+  renderPdfPages();
+  highlightCodeRange(bindStartLine, end);
+  document.getElementById("code-status").textContent = 'Bound "' + label + '" -> L' + bindStartLine + "-L" + end;
+  clearBindSelection();
+
+  const drawer = document.getElementById("json-drawer");
+  const pre = document.getElementById("json-drawer-content");
+  if (drawer && pre) {
+    pre.textContent = JSON.stringify(payload.updated_map_json || {}, null, 2);
+    drawer.style.display = "flex";
+  }
+}
+
 fetchState();
 </script>
+
+<div id="json-drawer" style="display:none; position:fixed; left:0; right:0; bottom:0; height:220px; background:#020617; border-top:2px solid #10b981; z-index:9999; flex-direction:column; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; box-shadow:0 -6px 20px rgba(0,0,0,0.5);">
+  <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 14px; background:#0f172a; border-bottom:1px solid #1e293b; font-size:12px;">
+    <span style="color:#10b981; font-weight:700;">Updated artifacts_map.json</span>
+    <div style="display:flex; gap:8px;">
+      <button onclick="copyJsonDrawer()" style="padding:3px 9px; border-radius:4px; border:1px solid #475569; background:#1e293b; color:#f8fafc; cursor:pointer; font-size:11px;">Copy JSON</button>
+      <button onclick="document.getElementById('json-drawer').style.display='none'" style="padding:3px 9px; border-radius:4px; border:1px solid #475569; background:transparent; color:#94a3b8; cursor:pointer; font-size:11px;">Close</button>
+    </div>
+  </div>
+  <pre id="json-drawer-content" style="margin:0; padding:10px 14px; overflow:auto; flex:1; color:#e2e8f0; font-size:12px; line-height:1.45;"></pre>
+</div>
+
 </body>
 </html>
 """
@@ -1573,6 +1693,119 @@ fetchState();
 # ---------------------------------------------------------------------------
 # Entrypoint
 # ---------------------------------------------------------------------------
+
+
+class ManualBindPayload(BaseModel):
+    artifact_id: str | None = None
+    label: str
+    file_path: str
+    start_line: int
+    end_line: int
+    symbol: str = "manual_link"
+
+
+def _persist_manual_binding(req: ManualBindPayload) -> dict[str, Any]:
+    target = None
+    if req.artifact_id:
+        for a in STATE.pdf.artifacts:
+            if a.artifact_id == req.artifact_id:
+                target = a
+                break
+    if target is None:
+        for a in STATE.pdf.artifacts:
+            if a.label.strip().lower() == req.label.strip().lower():
+                target = a
+                break
+
+    sym = req.symbol.strip() or "manual_link"
+    if target is not None:
+        target.linked_file = req.file_path
+        target.linked_start_line = req.start_line
+        target.linked_end_line = req.end_line
+        target.linked_symbol = sym
+        target.match_reason = "manual_map"
+        target.confidence = 1.0
+    else:
+        # Create a clickable artifact on page 0 near matching word if found
+        bbox = [0.08, 0.08, 0.25, 0.11]
+        found_page = 0
+        q = req.label.strip().lower()
+        for pno, words in STATE.pdf.page_words.items():
+            for w in words:
+                if q and q in w["text"].lower():
+                    bbox = [w["x0"], w["y0"], w["x1"], w["y1"]]
+                    found_page = pno
+                    break
+            else:
+                continue
+            break
+        STATE.pdf.artifacts.append(
+            PdfArtifact(
+                artifact_id=f"art_{len(STATE.pdf.artifacts) + 1}",
+                kind="numeric",
+                label=req.label.strip(),
+                page=found_page,
+                bbox=bbox,
+                text=req.label.strip(),
+                linked_file=req.file_path,
+                linked_start_line=req.start_line,
+                linked_end_line=req.end_line,
+                linked_symbol=sym,
+                match_reason="manual_map",
+                confidence=1.0,
+            )
+        )
+
+    # Persist to artifacts_map.json on disk
+    map_file = getattr(STATE.linker, "map_path", None)
+    if not map_file:
+        base_dir = os.path.dirname(STATE.pdf.pdf_path) if STATE.pdf.pdf_path else tempfile.gettempdir()
+        map_file = os.path.join(base_dir, "artifacts_map.json")
+        STATE.linker.map_path = map_file
+
+    existing: dict[str, Any] = {"artifacts": {}}
+    if os.path.isfile(map_file):
+        try:
+            loaded = json.loads(Path(map_file).read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                existing = loaded
+        except Exception:
+            pass
+    if "artifacts" not in existing or not isinstance(existing["artifacts"], dict):
+        existing["artifacts"] = {}
+
+    existing["artifacts"][req.label.strip()] = {
+        "file_path": req.file_path,
+        "start_line": req.start_line,
+        "end_line": req.end_line,
+        "symbol": sym,
+    }
+    Path(map_file).write_text(json.dumps(existing, indent=2), encoding="utf-8")
+    if hasattr(STATE.linker, "manual_map"):
+        STATE.linker.manual_map[req.label.strip().lower()] = existing["artifacts"][req.label.strip()]
+    return existing
+
+
+@app.get("/api/map_json")
+def get_map_json() -> JSONResponse:
+    map_file = getattr(STATE.linker, "map_path", None)
+    if map_file and os.path.isfile(map_file):
+        data = json.loads(Path(map_file).read_text(encoding="utf-8"))
+        return JSONResponse({"map_path": str(map_file), "content": data})
+    return JSONResponse({"map_path": str(map_file or "artifacts_map.json"), "content": {"artifacts": {}}})
+
+
+@app.post("/api/manual_bind")
+def post_manual_bind(req: ManualBindPayload) -> JSONResponse:
+    updated_json = _persist_manual_binding(req)
+    state_payload = get_state()
+    if isinstance(state_payload, JSONResponse):
+        body = json.loads(state_payload.body.decode("utf-8"))
+    else:
+        body = dict(state_payload)
+    body["updated_map_json"] = updated_json
+    return JSONResponse(body)
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Side-by-side Research Paper PDF & Code Sync Viewer")
