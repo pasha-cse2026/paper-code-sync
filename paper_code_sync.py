@@ -1418,7 +1418,7 @@ async function loadCodeFile(path) {
     .join("");
 }
 
-function toggleCodeEditor(on){const sc=document.getElementById("code-scroll"),ed=document.getElementById("code-editor"),eb=document.getElementById("edit-code-btn"),sb=document.getElementById("save-code-btn"),cb=document.getElementById("cancel-code-btn");if(on){if(!currentFile||currentFile.endsWith(".ipynb")){alert("Inline editing supports .py files.");return;}const domRows=[...sc.querySelectorAll(".code-text")];ed.value=domRows.length?domRows.map(el=>el.textContent).join("\n"):(currentLines||[]).map(l=>l.raw??l.code??l.text??"").join("\n");sc.style.display="none";ed.style.display="block";eb.style.display="none";sb.style.display="inline-block";cb.style.display="inline-block";ed.focus();}else{ed.style.display="none";sc.style.display="block";eb.style.display="inline-block";sb.style.display="none";cb.style.display="none";}}async function saveEditedCode(){const ed=document.getElementById("code-editor");const res=await fetch("/api/save_code",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({file_path:currentFile,content:ed.value})});const p=await res.json();if(!res.ok){alert(p.detail||"Save failed");return;}appState=p;renderPdfPages();const c=document.getElementById("artifact-count");if(c&&Array.isArray(p.artifacts))c.textContent=p.artifacts.length+" artifacts";toggleCodeEditor(false);await loadCodeFile(currentFile);}document.getElementById("code-editor")?.addEventListener("keydown",e=>{if(e.key==="Tab"){e.preventDefault();const el=e.target,st=el.selectionStart;el.value=el.value.substring(0,st)+"    "+el.value.substring(el.selectionEnd);el.selectionStart=el.selectionEnd=st+4;}});
+function toggleCodeEditor(on){const sc=document.getElementById("code-scroll"),ed=document.getElementById("code-editor"),eb=document.getElementById("edit-code-btn"),sb=document.getElementById("save-code-btn"),cb=document.getElementById("cancel-code-btn");if(on){if(!currentFile){alert("No code file selected.");return;}const domRows=[...sc.querySelectorAll(".code-text")];ed.value=domRows.length?domRows.map(el=>el.textContent).join("\n"):(currentLines||[]).map(l=>l.raw??l.code??l.text??"").join("\n");sc.style.display="none";ed.style.display="block";eb.style.display="none";sb.style.display="inline-block";cb.style.display="inline-block";ed.focus();}else{ed.style.display="none";sc.style.display="block";eb.style.display="inline-block";sb.style.display="none";cb.style.display="none";}}async function saveEditedCode(){const ed=document.getElementById("code-editor");const res=await fetch("/api/save_code",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({file_path:currentFile,content:ed.value})});const p=await res.json();if(!res.ok){alert(p.detail||"Save failed");return;}appState=p;renderPdfPages();const c=document.getElementById("artifact-count");if(c&&Array.isArray(p.artifacts))c.textContent=p.artifacts.length+" artifacts";toggleCodeEditor(false);await loadCodeFile(currentFile);}document.getElementById("code-editor")?.addEventListener("keydown",e=>{if(e.key==="Tab"){e.preventDefault();const el=e.target,st=el.selectionStart;el.value=el.value.substring(0,st)+"    "+el.value.substring(el.selectionEnd);el.selectionStart=el.selectionEnd=st+4;}});
 let bindState = { active: false, label: "", filePath: "", startLine: null, endLine: null };
 
 function openBindBar(art) {
@@ -1843,9 +1843,29 @@ def post_save_code(req: SaveCodePayload) -> JSONResponse:
     loaded = {os.path.realpath(p) for p in STATE.code.files.keys()}
     if not getattr(STATE, "allowed_root", None) and os.path.realpath(resolved) not in loaded:
         raise HTTPException(status_code=403, detail="Target file is not loaded in workspace")
-    if not resolved.endswith(".py"):
-        raise HTTPException(status_code=400, detail="Only .py files can be edited inline")
-    Path(resolved).write_text(req.content, encoding="utf-8")
+    if resolved.endswith(".py"):
+        Path(resolved).write_text(req.content, encoding="utf-8")
+    elif resolved.endswith(".ipynb"):
+        nb = json.loads(Path(resolved).read_text(encoding="utf-8"))
+        chunks, cur_idx, buf = {}, None, []
+        for ln in req.content.splitlines():
+            m = re.match(r"^# %% \[Cell (\d+) - (code|markdown)\]$", ln.strip())
+            if m:
+                if cur_idx is not None:
+                    chunks[cur_idx] = buf
+                cur_idx = int(m.group(1)) if m.group(2) == "code" else None
+                buf = []
+            elif cur_idx is not None:
+                buf.append(ln)
+        if cur_idx is not None:
+            chunks[cur_idx] = buf
+        for idx, cell in enumerate(nb.get("cells", []), start=1):
+            if cell.get("cell_type") == "code" and idx in chunks:
+                lines_out = chunks[idx][:-1] if chunks[idx] and chunks[idx][-1] == "" else chunks[idx]
+                cell["source"] = [line_str + "\n" for line_str in lines_out[:-1]] + ([lines_out[-1]] if lines_out else [])
+        Path(resolved).write_text(json.dumps(nb, indent=2) + "\n", encoding="utf-8")
+    else:
+        raise HTTPException(status_code=400, detail="Only .py and .ipynb files can be edited inline")
     STATE.code.load_paths(list(STATE.code.files.keys()) or [resolved])
     STATE.refresh_links()
     return get_state()

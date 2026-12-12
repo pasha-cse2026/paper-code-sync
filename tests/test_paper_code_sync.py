@@ -102,3 +102,20 @@ def test_inline_code_edit_and_reindex():
     orig = open(code_path, encoding="utf-8").read()
     res = client.post("/api/save_code", json={"file_path": code_path, "content": orig.replace("def load_reference_config", "# @artifact: References\ndef load_reference_config")})
     assert res.status_code == 200 and "# @artifact: References" in open(code_path, encoding="utf-8").read()
+
+
+def test_inline_notebook_cell_edit_and_reindex(tmp_path):
+    import json
+    nb_file = tmp_path / "exp.ipynb"
+    nb_data = {"nbformat": 4, "nbformat_minor": 5, "metadata": {}, "cells": [{"cell_type": "markdown", "metadata": {}, "source": ["# Notes"]}, {"cell_type": "code", "execution_count": 1, "metadata": {}, "outputs": [{"name": "stdout", "output_type": "stream", "text": ["ok\n"]}], "source": ["x = 1\n", "print(x)"]}]}
+    nb_file.write_text(json.dumps(nb_data), encoding="utf-8")
+    pcs.STATE.code.load_paths([str(nb_file)])
+    pcs.STATE.refresh_links()
+    client = TestClient(pcs.app)
+    edited = "# %% [Cell 1 - markdown]\n# # Notes\n\n# %% [Cell 2 - code]\n# @artifact: Figure 1\nx = 42\nprint(x)\n"
+    res = client.post("/api/save_code", json={"file_path": str(nb_file), "content": edited})
+    assert res.status_code == 200
+    saved = json.loads(nb_file.read_text(encoding="utf-8"))
+    assert saved["cells"][0]["source"] == ["# Notes"]
+    assert saved["cells"][1]["outputs"][0]["text"] == ["ok\n"]
+    assert "x = 42" in "".join(saved["cells"][1]["source"])
