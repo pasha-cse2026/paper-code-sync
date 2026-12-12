@@ -1802,6 +1802,7 @@ def _persist_manual_binding(req: ManualBindPayload) -> dict[str, Any]:
         "end_line": req.end_line,
         "symbol": sym,
     }
+    [existing.setdefault("artifacts", {}).setdefault(str(a.text).strip(), {"file_path": a.linked_file, "start_line": int(a.linked_start_line), "end_line": int(a.linked_end_line or a.linked_start_line), "symbol": a.linked_symbol or "auto_linked"}) for a in STATE.pdf.artifacts if a.linked_file and a.linked_start_line]
     Path(map_file).write_text(json.dumps(existing, indent=2), encoding="utf-8")
     Path("artifacts_map.json").write_text(json.dumps(existing, indent=2), encoding="utf-8")
     if hasattr(STATE.linker, "manual_map"):

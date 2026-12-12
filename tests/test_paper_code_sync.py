@@ -89,4 +89,4 @@ def test_manual_bind_and_map_json():
     map_res = client.get("/api/map_json")
     assert map_res.status_code == 200
     map_payload = map_res.json()
-    assert "Method" in map_payload["content"]["artifacts"]
+    assert "Method" in map_payload["content"]["artifacts"] and len(map_payload["content"]["artifacts"]) >= 10
