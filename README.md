@@ -55,7 +55,8 @@ pytest -q
 
 1. **Load Files:** Click **Load PDF** and **Load Code (.py/.ipynb)** in the top toolbar (or launch with `--pdf` and `--code`).
 2. **Automatic Jump:** Click any detected overlay badge (`Figure 1`, `Table 1`, `Eq. (1)`, `[1]`, or numeric values like `94.2%`) in the left PDF pane to jump directly to the matching Python AST block on the right.
-3. **Manual Click-to-Bind:** Click any unlinked badge or word in the PDF pane to populate the **Manual Bind** bar, click the start and end lines in the code pane, and click **Bind & Save**. The viewer writes the link to `artifacts_map.json` and opens a live bottom JSON drawer showing the updated mapping.
+3. **Manual Click-to-Bind & Export:** Click any unlinked badge or word in the PDF pane to populate the **Manual Bind** bar, click the start and end lines in the code pane, and click **Bind & Save**. The viewer writes the link to `artifacts_map.json` and opens a live bottom JSON drawer containing the **complete resolved artifact map** with a one-click **Download JSON** button.
+4. **Inline Code Editing (`.py` & `.ipynb`):** Click **Edit Code** in the right-hand code bar to edit Python scripts or Jupyter notebook code cells (`# %% [Cell N - code]`) inline with `Tab` indentation support, then click **Save & Re-index** to write changes back to disk (preserving `.ipynb` markdown cells and outputs) and refresh PDF links live.
 
 ---
 
@@ -96,7 +97,7 @@ Manual bindings and external mappings follow the `artifacts_map.json` schema:
 
 ## Security & Local-Only Notice
 
-**WARNING — Local-Only Tool:** `paper_code_sync.py` has **no authentication** and exposes `/api/load_local`, `/api/upload`, and `/api/manual_bind`, which read and write files on the host filesystem by design.
+**WARNING — Local-Only Tool:** `paper_code_sync.py` has **no authentication** and exposes `/api/load_local`, `/api/upload`, `/api/manual_bind`, and `/api/save_code`, which read and write files on the host filesystem by design.
 
 - Keep the default `--host 127.0.0.1` binding (or Colab's authenticated kernel port proxy).
 - Pass `--root /path/to/workspace` to restrict `/api/load_local` to files inside that directory.
