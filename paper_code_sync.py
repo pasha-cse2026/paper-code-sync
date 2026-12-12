@@ -1295,6 +1295,10 @@ async function fetchState() {
   document.getElementById("pdf-title").textContent = appState.pdf_name || "No PDF loaded";
   document.getElementById("artifact-count").textContent = `${appState.artifacts.length} artifacts`;
   renderPdfPages();
+  const badgeEl = document.getElementById("artifact-count");
+  if (badgeEl && Array.isArray(appState.artifacts)) {
+    badgeEl.textContent = appState.artifacts.length + " artifacts";
+  }
   renderFileTabs();
   if (appState.files.length && (!currentFile || !appState.files.some(f => f.path === currentFile))) {
     await loadCodeFile(appState.files[0].path);
