@@ -54,3 +54,38 @@ def test_root_restriction_blocks_traversal(tmp_path):
         assert res.status_code == 403
     finally:
         pcs.STATE.allowed_root = None
+
+
+def test_manual_bind_and_map_json():
+    from fastapi.testclient import TestClient
+    import paper_code_sync as pcs
+
+    pdf_path, code_path, map_path = pcs.create_demo_workspace()
+    pcs.STATE.pdf.load_pdf(pdf_path)
+    pcs.STATE.code.load_paths([code_path])
+    pcs.STATE.linker.load_map_file(map_path)
+    pcs.STATE.refresh_links()
+
+    client = TestClient(pcs.app)
+    res = client.post(
+        "/api/manual_bind",
+        json={
+            "label": "Method",
+            "file_path": code_path,
+            "start_line": 8,
+            "end_line": 10,
+            "symbol": "manual_method_link",
+        },
+    )
+    assert res.status_code == 200
+    payload = res.json()
+    assert "Method" in payload["updated_map_json"]["artifacts"]
+    bound_entry = payload["updated_map_json"]["artifacts"]["Method"]
+    assert bound_entry["start_line"] == 8
+    assert bound_entry["end_line"] == 10
+    assert bound_entry["symbol"] == "manual_method_link"
+
+    map_res = client.get("/api/map_json")
+    assert map_res.status_code == 200
+    map_payload = map_res.json()
+    assert "Method" in map_payload["content"]["artifacts"]
