@@ -9,7 +9,7 @@
 
 *For researchers and reviewers who already have a compiled PDF alongside an existing Python/Jupyter codebase and want post-hoc provenance auditing.*
 
-[![Paper-Code Sync Demo](recording_demo.gif)](recording_demo.gif)
+<a href="recording_demo.gif"><img src="recording_demo.gif" alt="Paper-Code Sync Demo" width="720"></a>
 
 ---
 
